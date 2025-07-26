@@ -180,11 +180,18 @@ class Trigger:
                             )
                         else:
                             line_numbers = get_line_numbers(code, identifier)
+
+                            # Only create one event per line number to avoid duplicates
+                            # when the same line can be trigger by multiple nested code
+                            # objects in `code`
+                            created_line_events = set()
                             for c, numbers in line_numbers.items():
                                 for number in numbers:
-                                    events.append(
-                                        _Event(c, "line", {"line_number": number})
-                                    )
+                                    if number not in created_line_events:
+                                        events.append(
+                                            _Event(c, "line", {"line_number": number})
+                                        )
+                                        created_line_events.add(number)
 
         if not events:
             raise ValueError(

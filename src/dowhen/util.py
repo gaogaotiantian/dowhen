@@ -7,6 +7,7 @@ from __future__ import annotations
 import functools
 import inspect
 import re
+import warnings
 from collections.abc import Callable
 from types import CodeType, FrameType, FunctionType, MethodType, ModuleType
 from typing import Any
@@ -82,10 +83,34 @@ def get_line_numbers(
         line_numbers_sets.append(line_numbers_set)
 
     agreed_line_numbers = set.intersection(*line_numbers_sets)
+
+    all_co_lines = set()
     for sub_code in get_all_code_objects(code):
+        co_lines = set(line[2] for line in sub_code.co_lines() if line[2] is not None)
+        all_co_lines.update(co_lines)
         for line_number in agreed_line_numbers:
-            if line_number in (line[2] for line in sub_code.co_lines()):
+            if line_number in co_lines:
                 line_numbers_ret.setdefault(sub_code, []).append(line_number)
+
+    # Find fallback lines for non-executable code lines
+    fallback_line_numbers: set[int] = set()
+    for inexec_line in sorted(agreed_line_numbers - all_co_lines):
+        next_exec_line = min(
+            (line for line in all_co_lines if line > inexec_line), default=None
+        )
+        if next_exec_line is not None:
+            fallback_line_numbers.add(next_exec_line)
+
+    # Add fallback lines to the line_numbers_ret
+    for sub_code in get_all_code_objects(code):
+        for fallback_line in fallback_line_numbers:
+            if fallback_line in (line[2] for line in sub_code.co_lines()):
+                warnings.warn(
+                    f"One or more lines in code object {code} are not executable, "
+                    f"falling back to next executable line {fallback_line}.",
+                    stacklevel=3,
+                )
+                line_numbers_ret.setdefault(sub_code, []).append(fallback_line)
 
     for line_numbers in line_numbers_ret.values():
         line_numbers.sort()
