@@ -14,18 +14,25 @@ from typing import Any
 from .types import IdentifierType
 
 
-def getrealsourcelines(obj) -> tuple[list[str], int]:
+def getrealsourcelines(
+    obj: CodeType | FunctionType | MethodType | type,
+) -> tuple[list[str], int]:
     try:
         lines, start_line = inspect.getsourcelines(obj)
-        # We need to find the actual definition of the function/class
-        # when it is decorated
-        while lines[0].strip().startswith("@"):
-            # If the first line is a decorator, we need to skip it
-            # and move to the next line
-            lines.pop(0)
-            start_line += 1
+
+        # If the first line is a decorator, find the next line
+        # that starts with "def ", "async def ", or "class ".
+        if lines[0].strip().startswith("@"):
+            for idx, line in enumerate(lines):
+                if line.lstrip().startswith(("def ", "async def ", "class ")):
+                    break
+            lines = lines[idx:]
+            start_line += idx
+
     except OSError:
-        lines, start_line = [], obj.co_firstlineno
+        # mypy thinks obj does not have a co_firstlineno attribute, but it does.
+        # Because OSError occurs only when obj is a CodeType object.
+        lines, start_line = [], obj.co_firstlineno  # type: ignore[union-attr]
 
     return lines, start_line
 
